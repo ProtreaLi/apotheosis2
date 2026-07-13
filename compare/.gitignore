@@ -1,0 +1,11 @@
+# PyInstaller 构建产物
+build_temp/
+dist/
+*.spec
+
+# macOS .app 打包输出
+Excel列比较工具/
+Excel列比较工具.app/
+
+# macOS
+.DS_Store

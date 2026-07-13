@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Excel参数对比处理工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 48px;
+            max-width: 600px;
+            width: 100%;
+            text-align: center;
+        }
+        h1 {
+            font-size: 28px;
+            color: #333;
+            margin-bottom: 8px;
+        }
+        .subtitle {
+            color: #888;
+            font-size: 14px;
+            margin-bottom: 36px;
+        }
+        .upload-area {
+            border: 2px dashed #d0d5dd;
+            border-radius: 16px;
+            padding: 48px 24px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 24px;
+            position: relative;
+        }
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+        .upload-text {
+            font-size: 16px;
+            color: #555;
+            margin-bottom: 8px;
+        }
+        .upload-hint {
+            font-size: 13px;
+            color: #aaa;
+        }
+        #fileInput { display: none; }
+        .file-info {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 10px;
+            padding: 14px 18px;
+            margin-bottom: 20px;
+            display: none;
+            text-align: left;
+            font-size: 14px;
+            color: #166534;
+        }
+        .file-info .name { font-weight: 600; }
+        .file-info .size { color: #666; font-size: 12px; margin-top: 4px; }
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .btn-reset {
+            background: #f3f4f6;
+            color: #666;
+            margin-top: 12px;
+        }
+        .btn-reset:hover { background: #e5e7eb; }
+        .status {
+            margin-top: 20px;
+            padding: 12px;
+            border-radius: 10px;
+            font-size: 14px;
+            display: none;
+        }
+        .status.success { background: #f0fdf4; color: #166534; display: block; }
+        .status.error { background: #fef2f2; color: #991b1b; display: block; }
+        .status.loading { background: #eff6ff; color: #1e40af; display: block; }
+        .rules-summary {
+            text-align: left;
+            background: #f8fafc;
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 24px;
+            font-size: 13px;
+            color: #666;
+            line-height: 1.8;
+        }
+        .rules-summary h3 {
+            color: #333;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 Excel参数对比处理</h1>
+        <p class="subtitle">上传Excel文件，自动完成新旧文档对比并生成结果</p>
+
+        <form id="uploadForm">
+            <div class="upload-area" id="dropZone">
+                <div class="upload-icon">📁</div>
+                <div class="upload-text">点击此处选择文件 或 拖拽文件到此处</div>
+                <div class="upload-hint">支持 .xlsx / .xls 格式</div>
+            </div>
+            <input type="file" id="fileInput" name="file" accept=".xlsx,.xls">
+
+            <div class="file-info" id="fileInfo">
+                <div class="name" id="fileName"></div>
+                <div class="size" id="fileSize"></div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" id="submitBtn" disabled>
+                ⚡ 开始处理
+            </button>
+            <button type="button" class="btn btn-reset" id="resetBtn" style="display:none;">
+                重新选择文件
+            </button>
+        </form>
+
+        <div class="status" id="status"></div>
+
+        <div class="rules-summary">
+            <h3>处理规则说明</h3>
+            <p>1. 对比 Sheet2（新文档）与 Sheet1（老文档）的参数编码</p>
+            <p>2. 新增字段标记绿色，按「是否必传」+「参数获取方式」规则插入对应行</p>
+            <p>3. 已有字段对比「是否必填」变化，填写改动说明</p>
+            <p>4. 结果输出到 Sheet3（自动创建）</p>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileName = document.getElementById('fileName');
+        const fileSize = document.getElementById('fileSize');
+        const submitBtn = document.getElementById('submitBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const status = document.getElementById('status');
+        const uploadForm = document.getElementById('uploadForm');
+
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(1) + ' MB';
+        }
+
+        function showFile(file) {
+            fileName.textContent = file.name;
+            fileSize.textContent = '大小: ' + formatSize(file.size);
+            fileInfo.style.display = 'block';
+            submitBtn.disabled = false;
+            resetBtn.style.display = 'block';
+            status.className = 'status';
+            status.textContent = '';
+        }
+
+        function resetFile() {
+            fileInput.value = '';
+            fileInfo.style.display = 'none';
+            submitBtn.disabled = true;
+            resetBtn.style.display = 'none';
+            status.className = 'status';
+            status.textContent = '';
+        }
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                fileInput.files = files;
+                showFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) {
+                showFile(fileInput.files[0]);
+            }
+        });
+
+        resetBtn.addEventListener('click', resetFile);
+
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const file = fileInput.files[0];
+            if (!file) return;
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ 处理中...';
+            status.className = 'status loading';
+            status.textContent = '正在处理文件，请稍候...';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/process', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    const err = await response.json();
+                    throw new Error(err.error || '处理失败');
+                }
+
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = '处理结果.xlsx';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                window.URL.revokeObjectURL(url);
+
+                status.className = 'status success';
+                status.textContent = '✅ 处理完成！文件已自动下载。';
+            } catch (err) {
+                status.className = 'status error';
+                status.textContent = '❌ ' + err.message;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '⚡ 开始处理';
+            }
+        });
+    </script>
+</body>
+</html>
